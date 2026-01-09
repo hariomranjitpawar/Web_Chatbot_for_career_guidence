@@ -1,0 +1,104 @@
+{
+  "training_centers": {
+    "Driver": [
+      {"name": "Motor Driving Training School", "location": "All Districts", "cost": "₹5,000-8,000", "duration": "1 month"},
+      {"name": "Regional Transport Office (RTO)", "location": "State Capitals", "cost": "₹3,000-5,000", "duration": "2-3 weeks"}
+    ],
+    "Nurse": [
+      {"name": "Government Nursing School", "location": "District Hospitals", "cost": "₹10,000-20,000/year", "duration": "3 years ANM"},
+      {"name": "IGNOU - ANM/GNM", "location": "Distance Learning", "cost": "₹15,000-25,000", "duration": "2-3 years"}
+    ],
+    "Electrician": [
+      {"name": "ITI Electrician Course", "location": "Govt ITIs in all states", "cost": "₹2,000-5,000/year", "duration": "2 years"},
+      {"name": "NSDC Skill Centers", "location": "District level", "cost": "Free to ₹3,000", "duration": "3-6 months"}
+    ],
+    "Computer Operator": [
+      {"name": "NIELIT CCC Course", "location": "Online + Test Centers", "cost": "₹500-1,000", "duration": "80 hours"},
+      {"name": "ITI-COPA", "location": "Govt ITIs", "cost": "₹3,000-6,000", "duration": "1 year"}
+    ],
+    "Mechanic": [
+      {"name": "ITI Fitter/Mechanic", "location": "Govt ITIs in all states", "cost": "₹2,000-5,000/year", "duration": "2 years"},
+      {"name": "Automotive Skills Development Council", "location": "District level", "cost": "Free to ₹5,000", "duration": "3-6 months"}
+    ],
+    "Teacher": [
+      {"name": "D.El.Ed (Primary Teacher)", "location": "DIETs in districts", "cost": "₹10,000-30,000", "duration": "2 years"},
+      {"name": "B.Ed", "location": "Colleges in district HQs", "cost": "₹20,000-50,000/year", "duration": "2 years"}
+    ],
+    "Plumber": [
+      {"name": "ITI Plumbing Course", "location": "Govt ITIs", "cost": "₹2,000-4,000/year", "duration": "1 year"},
+      {"name": "Construction Skill Training", "location": "NSDC Centers", "cost": "Free to ₹2,000", "duration": "3 months"}
+    ],
+    "Software Developer": [
+      {"name": "NIELIT O/A/B Level", "location": "Online + Centers", "cost": "₹3,000-10,000", "duration": "6 months-1 year"},
+      {"name": "Free Coding Platforms", "location": "Online (Coursera, freeCodeCamp)", "cost": "Free", "duration": "Self-paced"}
+    ]
+  },
+  "salary_ranges": {
+    "Driver": "₹12,000-25,000/month (varies by vehicle type)",
+    "Nurse": "₹15,000-35,000/month (Govt: higher, Private: lower initially)",
+    "Electrician": "₹15,000-30,000/month (skilled: up to ₹40,000+)",
+    "Computer Operator": "₹10,000-20,000/month (Govt offices: ₹25,000+)",
+    "Mechanic": "₹12,000-30,000/month (experienced: ₹40,000+)",
+    "Teacher": "₹20,000-50,000/month (Govt PGT: ₹60,000+)",
+    "Plumber": "₹15,000-35,000/month (self-employed: higher)",
+    "Software Developer": "₹25,000-80,000+/month (experienced: lakhs)"
+  },
+  "scholarships": [
+    {"name": "Post Matric Scholarship (SC/ST/OBC)", "for": "Class 11-12, College", "amount": "₹10,000-50,000/year", "apply": "National Scholarship Portal"},
+    {"name": "Pre Matric Scholarship (Minorities)", "for": "Class 1-10", "amount": "₹3,000-5,000/year", "apply": "State Minority Welfare"},
+    {"name": "Merit cum Means Scholarship", "for": "Professional courses", "amount": "₹20,000-50,000/year", "apply": "AICTE portal"},
+    {"name": "Skill India Free Training", "for": "ITI, Skill courses", "amount": "Free training + stipend", "apply": "NSDC/Skill India centers"},
+    {"name": "PMRF Fellowship", "for": "Engineering graduates", "amount": "₹70,000-80,000/month", "apply": "PMRF portal"},
+    {"name": "State Govt Scholarships", "for": "Varies by state", "amount": "Varies", "apply": "State education portal"}
+  ],
+  "job_portals": [
+    {"name": "Naukri.com", "url": "naukri.com", "best_for": "All careers"},
+    {"name": "Rozgar.com", "url": "rozgar.com", "best_for": "Blue collar jobs"},
+    {"name": "Indeed India", "url": "indeed.co.in", "best_for": "All sectors"},
+    {"name": "Apna App", "url": "apna.co", "best_for": "Local jobs, gig work"},
+    {"name": "Government Jobs Portal", "url": "sarkariresult.com", "best_for": "Govt exams, vacancies"},
+    {"name": "NSDC eSkill India", "url": "eskillindia.org", "best_for": "Skill training + placement"}
+  ],
+  "quick_actions": {
+    "Driver": [
+      "Visit nearest RTO for learner's license application",
+      "Check YouTube: 'How to get driving license India'",
+      "Talk to local driving school instructors"
+    ],
+    "Nurse": [
+      "Visit district hospital to ask about ANM/GNM admissions",
+      "Check IGNOU website for nursing courses",
+      "Talk to school counselor or local nurses"
+    ],
+    "Electrician": [
+      "Find nearest Govt ITI on iti.gov.in",
+      "Watch basic electrical videos on YouTube",
+      "Visit local NSDC skill center"
+    ],
+    "Computer Operator": [
+      "Register for NIELIT CCC exam online",
+      "Practice typing on typingtest.com (free)",
+      "Ask computer teacher for guidance"
+    ],
+    "Mechanic": [
+      "Find nearest ITI on iti.gov.in for Fitter/Mechanic",
+      "Watch vehicle repair basics on YouTube",
+      "Visit local mechanic shop to learn informally"
+    ],
+    "Teacher": [
+      "Check eligibility for D.El.Ed/B.Ed in your state",
+      "Visit DIET (District Institute) for counseling",
+      "Prepare for TET exam (Teacher Eligibility Test)"
+    ],
+    "Plumber": [
+      "Find nearest ITI or NSDC plumbing course",
+      "Watch plumbing basics on YouTube",
+      "Contact local plumbers for apprenticeship"
+    ],
+    "Software Developer": [
+      "Start free course on freeCodeCamp.org or Coursera",
+      "Learn HTML/CSS/JavaScript basics first",
+      "Join coding groups on WhatsApp/Telegram"
+    ]
+  }
+}
