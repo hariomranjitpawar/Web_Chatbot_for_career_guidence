@@ -86,7 +86,7 @@ CAREER_DATA = load_career_data()
 # --- MONGODB HELPER FUNCTIONS ---
 def get_or_create_user(profile: dict) -> str:
     """Get existing user or create new one."""
-    if not db:
+    if not mongo_client:
         return str(uuid.uuid4())  # Generate temp ID if no DB
     
     user_id = profile.get("user_id")
@@ -111,7 +111,7 @@ def get_or_create_user(profile: dict) -> str:
 
 def save_message_to_db(conversation_id: str, role: str, content: str):
     """Save a message to MongoDB."""
-    if not db:
+    if not mongo_client:
         return
     
     messages_collection.insert_one({
@@ -124,7 +124,7 @@ def save_message_to_db(conversation_id: str, role: str, content: str):
 
 def load_conversation_from_db(conversation_id: str) -> list:
     """Load conversation history from MongoDB."""
-    if not db:
+    if not mongo_client:
         return []
     
     messages = messages_collection.find(
@@ -135,7 +135,7 @@ def load_conversation_from_db(conversation_id: str) -> list:
 
 def track_analytics(query: str, category: str):
     """Track popular queries for analytics."""
-    if not db:
+    if not mongo_client:
         return
     
     analytics_collection.update_one(
@@ -469,7 +469,7 @@ if "user_id" not in st.session_state:
     st.session_state.user_id = None
 
 # Load conversation from DB if MongoDB is available
-if db and st.session_state.user_id and not st.session_state.messages:
+if mongo_client and st.session_state.user_id and not st.session_state.messages:
     st.session_state.messages = load_conversation_from_db(st.session_state.conversation_id)
 
 with st.sidebar:
@@ -489,7 +489,7 @@ with st.sidebar:
     
     st.divider()
     # MongoDB Status
-    if db:
+    if mongo_client:
         st.success("✅ Database Connected")
         if st.button("Start New Conversation"):
             st.session_state.conversation_id = str(uuid.uuid4())
