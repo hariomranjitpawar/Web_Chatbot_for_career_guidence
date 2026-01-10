@@ -16,7 +16,7 @@ from datetime import datetime
 import uuid
 
 # MUST BE FIRST STREAMLIT COMMAND!
-st.set_page_config(page_title="Rural Career Guide", page_icon="🌾")
+st.set_page_config(page_title="Rural Career Guide", page_icon="leaf")
 
 # --- MONGODB SETUP ---
 @st.cache_resource
@@ -162,12 +162,12 @@ def search_web(query: str, max_results=5) -> str | None:
     Returns detailed results optimized for AI consumption.
     """
     try:
-        print(f"🌍 Searching web for: {query}")
+        print(f"[SEARCH] Searching web for: {query}")
         results = DDGS().text(query, max_results=max_results, safesearch='moderate')
         
         if results and len(results) > 0:
             # Format with better structure for AI
-            formatted_results = "📊 LIVE WEB SEARCH RESULTS:\n\n"
+            formatted_results = "[SEARCH] LIVE WEB SEARCH RESULTS:\n\n"
             for i, r in enumerate(results, 1):
                 formatted_results += f"{i}. {r['title']}\n"
                 formatted_results += f"   Source: {r['href']}\n"
@@ -177,7 +177,7 @@ def search_web(query: str, max_results=5) -> str | None:
         else:
             return None
     except Exception as e:
-        print(f"⚠️ Search failed: {e}")
+        print(f"[SEARCH] Search failed: {e}")
         return None  # Fallback to internal knowledge
     return None
 
@@ -234,7 +234,7 @@ def generate_career_roadmap(career: str, local_data: dict) -> str:
     # Build the Mermaid flowchart
     mermaid = f"""```mermaid
 graph TD
-    A[🎯 Goal: Become {career_name}] --> B{{Current Education Level?}}
+    A[GOAL: Become {career_name}] --> B{{Current Education Level?}}
     B -->|Class 8-10| C[Complete Class 10/12]
     B -->|Class 12 Pass| D[Choose Training Path]
     B -->|Graduate| E[Advanced Certification]
@@ -245,7 +245,7 @@ graph TD
     G --> H[Get Certified]
     H --> I[Apply for Jobs]
     I --> J[Gain Experience<br/>1-2 years]
-    J --> K[🎓 Skilled Professional]
+    J --> K[CERTIFIED: Skilled Professional]
     
     E --> F
     
@@ -288,7 +288,7 @@ def generate_career_infographic(career: str, local_data: dict):
     ))
     
     timeline_fig.update_layout(
-        title=f"📅 Career Timeline: {career_name}",
+        title=f"[TIMELINE] Career Timeline: {career_name}",
         xaxis_title="Months from Start",
         yaxis_title="Career Phase",
         template="plotly_dark",
@@ -322,9 +322,9 @@ def generate_career_infographic(career: str, local_data: dict):
     ))
     
     salary_fig.update_layout(
-        title=f"💰 Salary Progression: {career_name}",
+        title=f"[SALARY] Salary Progression: {career_name}",
         xaxis_title="Experience Level",
-        yaxis_title="Monthly Salary (₹)",
+        yaxis_title="Monthly Salary (in Rupees)",
         template="plotly_dark",
         height=400,
         barmode='group'
@@ -346,7 +346,7 @@ def generate_career_infographic(career: str, local_data: dict):
     ))
     
     skills_fig.update_layout(
-        title=f"🎯 Success Factors for {career_name}",
+        title=f"[SUCCESS] Success Factors for {career_name}",
         template="plotly_dark",
         height=400
     )
@@ -463,7 +463,7 @@ def build_conversational_prompt(user_query: str) -> str:
     return f"The user says: \"{user_query}\"\n\nRespond helpfully and warmly."
 
 # --- PART 4: UI & LOGIC ---
-st.title("🌾 Rural Career Guide")
+st.title("Rural Career Guide (leaf)")
 st.caption(f"Powered by SambaNova: {MODEL_ID}")
 
 # Initialize session state
@@ -498,20 +498,20 @@ with st.sidebar:
     st.divider()
     # MongoDB Status
     if mongo_client:
-        st.success("✅ Database Connected")
+        st.success("[OK] Database Connected")
         if st.button("Start New Conversation"):
             st.session_state.conversation_id = str(uuid.uuid4())
             st.session_state.messages = []
             st.rerun()
     else:
-        st.info("ℹ️ Database not connected (temporary session)")
+        st.info("[INFO] Database not connected (temporary session)")
     
     st.divider()
     # NEW: Toggle for Search
     use_search = st.toggle("Enable Live Web Search", value=True)
     
     st.divider()
-    st.markdown("**💡 Try these commands:**")
+    st.markdown("**[TIP] Try these commands:**")
     st.markdown("- 'Show infographic for [career]'")
     st.markdown("- 'Create roadmap for [career]'")
     st.markdown("- 'Visualize [career] path'")
@@ -540,14 +540,14 @@ if user_input := st.chat_input("Ex: How to become a Drone Pilot?"):
     # Check web for live data (for both career and general questions)
     web_results = None
     if use_search:
-        with st.status("🌍 Searching the web for real-time data...", expanded=False) as status:
+        with st.status("[SEARCH] Searching the web for real-time data...", expanded=False) as status:
             web_results = search_web(user_input, max_results=5)
             if web_results:
-                st.write("✅ **Web search found relevant data:**")
+                st.write("[OK] Web search found relevant data:")
                 st.write(web_results)
-                status.update(label="✅ Live data retrieved!", state="complete")
+                status.update(label="[OK] Live data retrieved!", state="complete")
             else:
-                status.update(label="⚠️ Could not find web data, using AI knowledge.", state="complete")
+                status.update(label="[WARNING] Could not find web data, using AI knowledge.", state="complete")
     
     if is_career:
         # CAREER GUIDANCE PATH
@@ -586,7 +586,7 @@ Answer using specific facts from above. Do not suggest checking websites."""
         # Generate roadmap/flowchart if requested
         if is_career and is_roadmap_request(user_input):
             st.divider()
-            st.subheader("📊 Visual Career Roadmap")
+            st.subheader("[VISUAL] Career Roadmap")
             local_info = get_local_data(user_input)
             roadmap = generate_career_roadmap(user_input, local_info)
             st.markdown(roadmap)
@@ -595,7 +595,7 @@ Answer using specific facts from above. Do not suggest checking websites."""
         # Generate infographic if requested (or if they want any visual and it's a career question)
         if is_career and (is_infographic_request(user_input) or (wants_visuals and "roadmap" not in user_input.lower())):
             st.divider()
-            st.subheader("📈 Career Infographics")
+            st.subheader("[CHARTS] Career Infographics")
             st.caption("Interactive charts - hover for details!")
             local_info = get_local_data(user_input)
             
