@@ -8,6 +8,9 @@ from dotenv import load_dotenv  # <--- LOAD FROM .env FILE
 import plotly.graph_objects as go  # <--- FOR INFOGRAPHICS
 import plotly.express as px
 
+# MUST BE FIRST STREAMLIT COMMAND!
+st.set_page_config(page_title="Rural Career Guide", page_icon="🌾")
+
 # Load environment variables from .env file
 load_dotenv()
 
@@ -345,7 +348,6 @@ def build_conversational_prompt(user_query: str) -> str:
     return f"The user says: \"{user_query}\"\n\nRespond helpfully and warmly."
 
 # --- PART 4: UI & LOGIC ---
-st.set_page_config(page_title="Rural Career Guide", page_icon="🌾")
 st.title("🌾 Rural Career Guide")
 st.caption(f"Powered by SambaNova: {MODEL_ID}")
 
