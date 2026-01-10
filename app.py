@@ -252,15 +252,28 @@ def generate_career_infographic(career: str, local_data: dict):
     return timeline_fig, salary_fig, skills_fig
 
 
-def generate_with_retry(system_prompt: str, user_prompt: str, max_retries: int = 3) -> str:
+def generate_with_retry(system_prompt: str, user_prompt: str, conversation_history: list = None, max_retries: int = 3) -> str:
+    """Generate AI response with conversation memory."""
     for attempt in range(max_retries):
         try:
+            # Build messages with conversation history
+            messages = [{"role": "system", "content": system_prompt}]
+            
+            # Add previous conversation history if available
+            if conversation_history:
+                # Add last 10 messages to keep context manageable
+                for msg in conversation_history[-10:]:
+                    messages.append({
+                        "role": msg["role"],
+                        "content": msg["content"]
+                    })
+            
+            # Add current user prompt
+            messages.append({"role": "user", "content": user_prompt})
+            
             response = client.chat.completions.create(
                 model=MODEL_ID,
-                messages=[
-                    {"role": "system", "content": system_prompt},
-                    {"role": "user", "content": user_prompt}
-                ],
+                messages=messages,
                 temperature=0.6,
                 top_p=0.95
             )
@@ -429,7 +442,8 @@ Answer using specific facts from above. Do not suggest checking websites."""
             usr_prompt = build_conversational_prompt(user_input)
 
     with st.spinner("PathFinder is thinking..."):
-        response_text = generate_with_retry(sys_prompt, usr_prompt)
+        # Pass conversation history for context memory
+        response_text = generate_with_retry(sys_prompt, usr_prompt, st.session_state.messages)
 
     with st.chat_message("assistant"):
         st.markdown(response_text)
