@@ -1,10 +1,14 @@
 import os
 import time
 import json
+from dotenv import load_dotenv  # Load FIRST, before anything else
+
+# Load environment variables from .env file FIRST
+load_dotenv()
+
 import streamlit as st
 from openai import OpenAI
 from duckduckgo_search import DDGS  # <--- NEW LIBRARY FOR SEARCH
-from dotenv import load_dotenv  # <--- LOAD FROM .env FILE
 import plotly.graph_objects as go  # <--- FOR INFOGRAPHICS
 import plotly.express as px
 from pymongo import MongoClient  # <--- MONGODB
@@ -14,23 +18,27 @@ import uuid
 # MUST BE FIRST STREAMLIT COMMAND!
 st.set_page_config(page_title="Rural Career Guide", page_icon="🌾")
 
-# Load environment variables from .env file
-load_dotenv()
-
 # --- MONGODB SETUP ---
 @st.cache_resource
 def get_mongodb_client():
     """Initialize MongoDB connection."""
     mongodb_uri = os.getenv("MONGODB_URI") or st.secrets.get("MONGODB_URI", None)
+    print(f"[MongoDB] URI found: {bool(mongodb_uri)}")
+    if mongodb_uri:
+        print(f"[MongoDB] Attempting connection...")
+    
     if mongodb_uri:
         try:
-            client = MongoClient(mongodb_uri)
+            client = MongoClient(mongodb_uri, serverSelectionTimeoutMS=5000)
             # Test connection
             client.admin.command('ping')
+            print("[MongoDB] Connection SUCCESS!")
             return client
         except Exception as e:
-            st.warning(f"MongoDB connection failed: {e}")
+            print(f"[MongoDB] Connection FAILED: {e}")
             return None
+    else:
+        print("[MongoDB] URI not found in env or secrets")
     return None
 
 # Initialize MongoDB
