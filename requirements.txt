@@ -3,3 +3,5 @@ openai==1.59.5
 duckduckgo-search==8.1.1
 python-dotenv==1.0.1
 plotly==5.24.1
+pymongo==4.10.1
+dnspython==2.7.0

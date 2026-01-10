@@ -7,12 +7,42 @@ from duckduckgo_search import DDGS  # <--- NEW LIBRARY FOR SEARCH
 from dotenv import load_dotenv  # <--- LOAD FROM .env FILE
 import plotly.graph_objects as go  # <--- FOR INFOGRAPHICS
 import plotly.express as px
+from pymongo import MongoClient  # <--- MONGODB
+from datetime import datetime
+import uuid
 
 # MUST BE FIRST STREAMLIT COMMAND!
 st.set_page_config(page_title="Rural Career Guide", page_icon="🌾")
 
 # Load environment variables from .env file
 load_dotenv()
+
+# --- MONGODB SETUP ---
+@st.cache_resource
+def get_mongodb_client():
+    """Initialize MongoDB connection."""
+    mongodb_uri = os.getenv("MONGODB_URI") or st.secrets.get("MONGODB_URI", None)
+    if mongodb_uri:
+        try:
+            client = MongoClient(mongodb_uri)
+            # Test connection
+            client.admin.command('ping')
+            return client
+        except Exception as e:
+            st.warning(f"MongoDB connection failed: {e}")
+            return None
+    return None
+
+# Initialize MongoDB
+mongo_client = get_mongodb_client()
+if mongo_client:
+    db = mongo_client["career_chatbot"]
+    users_collection = db["users"]
+    conversations_collection = db["conversations"]
+    messages_collection = db["messages"]
+    analytics_collection = db["analytics"]
+else:
+    db = None
 
 # --- PART 1: SECURE SETUP ---
 def get_api_key() -> str | None:
@@ -52,6 +82,70 @@ def load_career_data():
         return {}
 
 CAREER_DATA = load_career_data()
+
+# --- MONGODB HELPER FUNCTIONS ---
+def get_or_create_user(profile: dict) -> str:
+    """Get existing user or create new one."""
+    if not db:
+        return str(uuid.uuid4())  # Generate temp ID if no DB
+    
+    user_id = profile.get("user_id")
+    if not user_id:
+        user_id = str(uuid.uuid4())
+        profile["user_id"] = user_id
+    
+    # Upsert user
+    users_collection.update_one(
+        {"user_id": user_id},
+        {"$set": {
+            "user_id": user_id,
+            "class_grade": profile.get("class_grade"),
+            "interests": profile.get("interests"),
+            "pin": profile.get("pin"),
+            "language": profile.get("language"),
+            "last_active": datetime.now()
+        }},
+        upsert=True
+    )
+    return user_id
+
+def save_message_to_db(conversation_id: str, role: str, content: str):
+    """Save a message to MongoDB."""
+    if not db:
+        return
+    
+    messages_collection.insert_one({
+        "message_id": str(uuid.uuid4()),
+        "conversation_id": conversation_id,
+        "role": role,
+        "content": content,
+        "timestamp": datetime.now()
+    })
+
+def load_conversation_from_db(conversation_id: str) -> list:
+    """Load conversation history from MongoDB."""
+    if not db:
+        return []
+    
+    messages = messages_collection.find(
+        {"conversation_id": conversation_id}
+    ).sort("timestamp", 1)
+    
+    return [{"role": msg["role"], "content": msg["content"]} for msg in messages]
+
+def track_analytics(query: str, category: str):
+    """Track popular queries for analytics."""
+    if not db:
+        return
+    
+    analytics_collection.update_one(
+        {"query": query.lower(), "category": category},
+        {
+            "$inc": {"count": 1},
+            "$set": {"last_asked": datetime.now()}
+        },
+        upsert=True
+    )
 
 # --- PART 2: THE NEW SEARCH FUNCTION ---
 def search_web(query: str, max_results=5) -> str | None:
@@ -364,10 +458,19 @@ def build_conversational_prompt(user_query: str) -> str:
 st.title("🌾 Rural Career Guide")
 st.caption(f"Powered by SambaNova: {MODEL_ID}")
 
+# Initialize session state
 if "messages" not in st.session_state:
     st.session_state.messages = []
 if "profile" not in st.session_state:
     st.session_state.profile = {"class_grade": "12", "interests": "", "pin": "", "language": "English"}
+if "conversation_id" not in st.session_state:
+    st.session_state.conversation_id = str(uuid.uuid4())
+if "user_id" not in st.session_state:
+    st.session_state.user_id = None
+
+# Load conversation from DB if MongoDB is available
+if db and st.session_state.user_id and not st.session_state.messages:
+    st.session_state.messages = load_conversation_from_db(st.session_state.conversation_id)
 
 with st.sidebar:
     st.header("Student Details")
@@ -377,7 +480,23 @@ with st.sidebar:
         st.session_state.profile["interests"] = st.text_input("Interests", value=st.session_state.profile.get("interests", ""))
         st.session_state.profile["pin"] = st.text_input("PIN Code", value=st.session_state.profile.get("pin", ""))
         st.session_state.profile["language"] = st.selectbox("Language", ["English", "Hindi", "Marathi", "Telugu", "Tamil"])
-        st.form_submit_button("Save Profile")
+        submitted = st.form_submit_button("Save Profile")
+        
+        if submitted:
+            # Save user to MongoDB
+            st.session_state.user_id = get_or_create_user(st.session_state.profile)
+            st.success("Profile saved!")
+    
+    st.divider()
+    # MongoDB Status
+    if db:
+        st.success("✅ Database Connected")
+        if st.button("Start New Conversation"):
+            st.session_state.conversation_id = str(uuid.uuid4())
+            st.session_state.messages = []
+            st.rerun()
+    else:
+        st.info("ℹ️ Database not connected (temporary session)")
     
     st.divider()
     # NEW: Toggle for Search
@@ -398,11 +517,17 @@ for message in st.session_state.messages:
 if user_input := st.chat_input("Ex: How to become a Drone Pilot?"):
     st.chat_message("user").markdown(user_input)
     st.session_state.messages.append({"role": "user", "content": user_input})
+    
+    # Save user message to MongoDB
+    save_message_to_db(st.session_state.conversation_id, "user", user_input)
 
     profile = st.session_state.profile
     
     # Detect if this is a career question or general conversation
     is_career = is_career_question(user_input)
+    
+    # Track analytics
+    track_analytics(user_input, "career" if is_career else "general")
     
     # Check web for live data (for both career and general questions)
     web_results = None
@@ -442,8 +567,7 @@ Answer using specific facts from above. Do not suggest checking websites."""
             usr_prompt = build_conversational_prompt(user_input)
 
     with st.spinner("PathFinder is thinking..."):
-        # Pass conversation history for context memory
-        response_text = generate_with_retry(sys_prompt, usr_prompt, st.session_state.messages)
+        response_text = generate_with_retry(sys_prompt, usr_prompt)
 
     with st.chat_message("assistant"):
         st.markdown(response_text)
@@ -483,3 +607,6 @@ Answer using specific facts from above. Do not suggest checking websites."""
                 st.error(f"Could not generate infographic: {e}")
     
     st.session_state.messages.append({"role": "assistant", "content": response_text})
+    
+    # Save assistant message to MongoDB
+    save_message_to_db(st.session_state.conversation_id, "assistant", response_text)
