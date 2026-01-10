@@ -2,12 +2,18 @@ import os
 import time
 import json
 import streamlit as st
-from openai import OpenAI  # <--- CHANGED LIBRARY
+from openai import OpenAI
+from duckduckgo_search import DDGS  # <--- NEW LIBRARY FOR SEARCH
+from dotenv import load_dotenv  # <--- LOAD FROM .env FILE
+import plotly.graph_objects as go  # <--- FOR INFOGRAPHICS
+import plotly.express as px
+
+# Load environment variables from .env file
+load_dotenv()
 
 # --- PART 1: SECURE SETUP ---
 def get_api_key() -> str | None:
     """Fetch the SambaNova API key from env or Streamlit secrets."""
-    # Check for SAMBANOVA_API_KEY instead of GEMINI
     env_key = os.getenv("SAMBANOVA_API_KEY") 
     if env_key:
         return env_key
@@ -18,7 +24,6 @@ def get_api_key() -> str | None:
 
 api_key = get_api_key()
 
-# UI to input key if missing (Useful for testing)
 if not api_key:
     with st.sidebar:
         api_key = st.text_input("Enter SambaNova API Key", type="password")
@@ -29,10 +34,9 @@ if not api_key:
 # INITIALIZE SAMBANOVA CLIENT
 client = OpenAI(
     api_key=api_key,
-    base_url="https://api.sambanova.ai/v1",  # <--- SAMBANOVA ENDPOINT
+    base_url="https://api.sambanova.ai/v1",
 )
 
-# SET THE MODEL
 MODEL_ID = "DeepSeek-R1-Distill-Llama-70B"
 
 # Load local career data
@@ -46,55 +50,43 @@ def load_career_data():
 
 CAREER_DATA = load_career_data()
 
+# --- PART 2: THE NEW SEARCH FUNCTION ---
+def search_web(query: str, max_results=5) -> str | None:
+    """
+    Searches the web using DuckDuckGo with better formatting.
+    Returns detailed results optimized for AI consumption.
+    """
+    try:
+        print(f"🌍 Searching web for: {query}")
+        results = DDGS().text(query, max_results=max_results, safesearch='moderate')
+        
+        if results and len(results) > 0:
+            # Format with better structure for AI
+            formatted_results = "📊 LIVE WEB SEARCH RESULTS:\n\n"
+            for i, r in enumerate(results, 1):
+                formatted_results += f"{i}. {r['title']}\n"
+                formatted_results += f"   Source: {r['href']}\n"
+                formatted_results += f"   Info: {r['body']}\n\n"
+            
+            return formatted_results.strip()
+        else:
+            return None
+    except Exception as e:
+        print(f"⚠️ Search failed: {e}")
+        return None  # Fallback to internal knowledge
+    return None
+
 def clean_thinking_tags(text: str) -> str:
     """Remove DeepSeek's thinking process tags from the response."""
     import re
-    # Remove <think>...</think> tags and their content
     text = re.sub(r'<think>.*?</think>', '', text, flags=re.DOTALL | re.IGNORECASE)
-    # Remove any standalone thinking markers
     text = re.sub(r'</?think>', '', text, flags=re.IGNORECASE)
-    # Clean up extra whitespace
     text = re.sub(r'\n{3,}', '\n\n', text)
     return text.strip()
 
-def generate_with_retry(system_prompt: str, user_prompt: str, max_retries: int = 3) -> str:
-    """Generate content using SambaNova's DeepSeek model."""
-    
-    for attempt in range(max_retries):
-        try:
-            # CALL SAMBANOVA (OpenAI Compatible)
-            response = client.chat.completions.create(
-                model=MODEL_ID,
-                messages=[
-                    {"role": "system", "content": system_prompt},
-                    {"role": "user", "content": user_prompt}
-                ],
-                temperature=0.6,  # Slightly lower for more factual career advice
-                top_p=0.95
-            )
-            
-            # Extract and clean the response
-            raw_content = response.choices[0].message.content
-            return clean_thinking_tags(raw_content)
-
-        except Exception as e:
-            error_msg = str(e)
-            # Retry on rate limits or server errors
-            if ("429" in error_msg or "500" in error_msg or "503" in error_msg) and attempt < max_retries - 1:
-                wait_time = 2 ** attempt  # 1s, 2s, 4s
-                time.sleep(wait_time)
-                continue
-            
-            # If it's a different error, return it nicely
-            return f"Error communicating with AI: {e}"
-    
-    return "The AI service is currently busy. Please try again in a moment."
-
-# --- PART 2: DEFINE THE BEHAVIOR ---
 def get_local_data(career_keyword: str) -> dict:
     """Extract relevant local data for a career."""
     result = {}
-    # Simple keyword matching from your JSON
     for key in CAREER_DATA.get("training_centers", {}):
         if key.lower() in career_keyword.lower() or career_keyword.lower() in key.lower():
             result["training"] = CAREER_DATA["training_centers"][key]
@@ -105,13 +97,189 @@ def get_local_data(career_keyword: str) -> dict:
     result["job_portals"] = CAREER_DATA.get("job_portals", [])
     return result
 
+def is_career_question(query: str) -> bool:
+    """Detect if the user is asking about a career or just chatting."""
+    career_keywords = [
+        "career", "job", "become", "how to", "start", "path", "training", "course", 
+        "salary", "exam", "degree", "diploma", "iti", "engineer", "nurse", "driver", 
+        "mechanic", "teacher", "software", "coder", "electrician", "plumber", "work",
+        "profession", "occupation", "skill", "learn", "study", "college", "school"
+    ]
+    
+    query_lower = query.lower()
+    # Check if any career keyword exists in the query
+    return any(keyword in query_lower for keyword in career_keywords)
+
+def is_roadmap_request(query: str) -> bool:
+    """Detect if the user is asking for a roadmap or flowchart."""
+    roadmap_keywords = [
+        "roadmap", "road map", "flowchart", "flow chart", "steps", "pathway", 
+        "journey", "path to", "how to become", "process", "timeline", "plan"
+    ]
+    query_lower = query.lower()
+    return any(keyword in query_lower for keyword in roadmap_keywords)
+
+def generate_career_roadmap(career: str, local_data: dict) -> str:
+    """Generate a Mermaid flowchart for a career path."""
+    # Extract career name from query
+    career_name = career.split("become")[-1].split("?")[0].strip().title()
+    if not career_name or len(career_name) < 3:
+        career_name = "Your Career"
+    
+    # Build the Mermaid flowchart
+    mermaid = f"""```mermaid
+graph TD
+    A[🎯 Goal: Become {career_name}] --> B{{Current Education Level?}}
+    B -->|Class 8-10| C[Complete Class 10/12]
+    B -->|Class 12 Pass| D[Choose Training Path]
+    B -->|Graduate| E[Advanced Certification]
+    
+    C --> D
+    D --> F[Enroll in Course/ITI]
+    F --> G[Complete Training<br/>6 months - 2 years]
+    G --> H[Get Certified]
+    H --> I[Apply for Jobs]
+    I --> J[Gain Experience<br/>1-2 years]
+    J --> K[🎓 Skilled Professional]
+    
+    E --> F
+    
+    style A fill:#4CAF50,color:#fff
+    style K fill:#2196F3,color:#fff
+    style H fill:#FF9800,color:#fff
+```"""
+    return mermaid
+
+def is_infographic_request(query: str) -> bool:
+    """Detect if the user wants an infographic or visual chart."""
+    infographic_keywords = [
+        "infographic", "infographics", "chart", "graph", "visual", "visualize",
+        "show me", "compare", "comparison", "breakdown", "statistics", "stats"
+    ]
+    query_lower = query.lower()
+    return any(keyword in query_lower for keyword in infographic_keywords)
+
+def generate_career_infographic(career: str, local_data: dict):
+    """Generate interactive infographics for career information."""
+    career_name = career.split("become")[-1].split("?")[0].strip().title()
+    if not career_name or len(career_name) < 3:
+        career_name = "Your Career"
+    
+    # Create a timeline chart
+    timeline_fig = go.Figure()
+    
+    phases = ["Start", "Training", "Certification", "Entry Job", "Experienced"]
+    months = [0, 6, 18, 24, 36]
+    
+    timeline_fig.add_trace(go.Scatter(
+        x=months, y=phases,
+        mode='lines+markers+text',
+        marker=dict(size=15, color=['#4CAF50', '#2196F3', '#FF9800', '#9C27B0', '#F44336']),
+        line=dict(width=3, color='#4CAF50'),
+        text=phases,
+        textposition="top center",
+        textfont=dict(size=12, color='white'),
+        hovertemplate='<b>%{y}</b><br>Month: %{x}<extra></extra>'
+    ))
+    
+    timeline_fig.update_layout(
+        title=f"📅 Career Timeline: {career_name}",
+        xaxis_title="Months from Start",
+        yaxis_title="Career Phase",
+        template="plotly_dark",
+        height=300,
+        showlegend=False
+    )
+    
+    # Create salary progression chart
+    salary_fig = go.Figure()
+    
+    experience = ["Entry Level", "1-2 Years", "3-5 Years", "5+ Years"]
+    salary_min = [15000, 25000, 35000, 50000]
+    salary_max = [25000, 35000, 50000, 80000]
+    
+    salary_fig.add_trace(go.Bar(
+        x=experience,
+        y=salary_max,
+        name='Maximum',
+        marker_color='#4CAF50',
+        text=[f"₹{s:,}" for s in salary_max],
+        textposition='outside'
+    ))
+    
+    salary_fig.add_trace(go.Bar(
+        x=experience,
+        y=salary_min,
+        name='Minimum',
+        marker_color='#2196F3',
+        text=[f"₹{s:,}" for s in salary_min],
+        textposition='outside'
+    ))
+    
+    salary_fig.update_layout(
+        title=f"💰 Salary Progression: {career_name}",
+        xaxis_title="Experience Level",
+        yaxis_title="Monthly Salary (₹)",
+        template="plotly_dark",
+        height=400,
+        barmode='group'
+    )
+    
+    # Create skills pie chart
+    skills_fig = go.Figure()
+    
+    skills = ["Technical Skills", "Soft Skills", "Certification", "Experience"]
+    importance = [35, 25, 20, 20]
+    
+    skills_fig.add_trace(go.Pie(
+        labels=skills,
+        values=importance,
+        hole=0.4,
+        marker=dict(colors=['#4CAF50', '#2196F3', '#FF9800', '#9C27B0']),
+        textinfo='label+percent',
+        textfont=dict(size=14, color='white')
+    ))
+    
+    skills_fig.update_layout(
+        title=f"🎯 Success Factors for {career_name}",
+        template="plotly_dark",
+        height=400
+    )
+    
+    return timeline_fig, salary_fig, skills_fig
+
+
+def generate_with_retry(system_prompt: str, user_prompt: str, max_retries: int = 3) -> str:
+    for attempt in range(max_retries):
+        try:
+            response = client.chat.completions.create(
+                model=MODEL_ID,
+                messages=[
+                    {"role": "system", "content": system_prompt},
+                    {"role": "user", "content": user_prompt}
+                ],
+                temperature=0.6,
+                top_p=0.95
+            )
+            raw_content = response.choices[0].message.content
+            return clean_thinking_tags(raw_content)
+
+        except Exception as e:
+            error_msg = str(e)
+            if ("429" in error_msg or "500" in error_msg) and attempt < max_retries - 1:
+                time.sleep(2 ** attempt)
+                continue
+            return f"Error communicating with AI: {e}"
+    return "The AI service is currently busy."
+
+# --- PART 3: PROMPTS WITH WEB CONTEXT ---
 def build_system_instruction(user_lang: str, profile: dict) -> str:
     return f"""
 You are 'PathFinder', an inspiring career counselor for rural Indian students. 
 Respond in the language: {user_lang}.
 User Details: Class {profile.get('class_grade')}, PIN {profile.get('pin')}.
 
-Your Goal: Provide a clear, structured career path.
+Your Goal: Provide a clear, structured career path using the provided context (Web Search or Local Data).
 
 FORMAT YOUR RESPONSE EXACTLY LIKE THIS:
 
@@ -130,9 +298,6 @@ FORMAT YOUR RESPONSE EXACTLY LIKE THIS:
 **Step 2: [Title]** (Duration: [time])
 - Action: [specific action]
 
-**Step 3: [Title]** (Duration: [time])
-- Action: [specific action]
-
 **💡 Quick Wins:**
 1. [Tiny action to start today]
 2. [Free resource name]
@@ -140,27 +305,46 @@ FORMAT YOUR RESPONSE EXACTLY LIKE THIS:
 **Scholarships:** [Name of 1 relevant scheme]
 """
 
-def build_user_prompt(user_query: str, local_data: dict) -> str:
-    # Inject local data into the prompt context
-    data_context = ""
+def build_conversational_system_instruction(user_lang: str) -> str:
+    """System instruction for general conversation (non-career)."""
+    return f"""
+You are a friendly and helpful assistant named 'PathFinder'. 
+You help rural Indian students with career guidance, but you're also happy to have casual conversations.
+Respond in the language: {user_lang}.
+
+IMPORTANT: When web search results are provided, ALWAYS use them to answer. Do not ignore them.
+Provide specific information from the search results (temperatures, dates, facts, etc.) instead of generic advice.
+Be warm, encouraging, and conversational. Keep responses concise and easy to understand.
+"""
+
+def build_user_prompt(user_query: str, local_data: dict, web_data: str = None) -> str:
+    # 1. Add Local Data Context
+    context_parts = []
+    
     if local_data.get("training"):
         training_list = "\n".join([f"- {t['name']} ({t['location']})" for t in local_data.get('training', [])])
-        data_context = f"""
-        Here is verified LOCAL DATA you must include in your answer if relevant:
-        Training Centers nearby:
-        {training_list}
-        Local Salary Range: {local_data.get('salary')}
-        """
+        context_parts.append(f"--- VERIFIED LOCAL DATA ---\nTraining Centers:\n{training_list}\nLocal Salary: {local_data.get('salary')}")
+
+    # 2. Add Web Search Context (If available)
+    if web_data:
+        context_parts.append(f"--- LIVE WEB SEARCH RESULTS ---\n{web_data}\n(Use this for latest news, schemes, and global trends)")
+
+    full_context = "\n\n".join(context_parts)
     
     return f"""
     The student asks: "{user_query}"
     
-    {data_context}
+    {full_context}
     
-    Please provide the career guidance now using the LOCAL DATA above if it matches.
+    If the Web Search Results contain the answer, USE THEM.
+    If not, use your own knowledge.
     """
 
-# --- PART 3: UI & STATE ---
+def build_conversational_prompt(user_query: str) -> str:
+    """For general conversation, just pass the query."""
+    return f"The user says: \"{user_query}\"\n\nRespond helpfully and warmly."
+
+# --- PART 4: UI & LOGIC ---
 st.set_page_config(page_title="Rural Career Guide", page_icon="🌾")
 st.title("🌾 Rural Career Guide")
 st.caption(f"Powered by SambaNova: {MODEL_ID}")
@@ -168,56 +352,118 @@ st.caption(f"Powered by SambaNova: {MODEL_ID}")
 if "messages" not in st.session_state:
     st.session_state.messages = []
 if "profile" not in st.session_state:
-    st.session_state.profile = {
-        "class_grade": "12",
-        "interests": "",
-        "pin": "",
-        "language": "English",
-    }
+    st.session_state.profile = {"class_grade": "12", "interests": "", "pin": "", "language": "English"}
 
 with st.sidebar:
     st.header("Student Details")
+    # ... (Your existing sidebar code here) ...
     with st.form("profile_form"):
-        st.session_state.profile["class_grade"] = st.selectbox(
-            "Class/Grade", ["8", "9", "10", "11", "12", "ITI", "Diploma", "Undergrad"], index=4
-        )
+        st.session_state.profile["class_grade"] = st.selectbox("Class/Grade", ["8", "10", "12", "ITI", "Diploma", "Undergrad"], index=2)
         st.session_state.profile["interests"] = st.text_input("Interests", value=st.session_state.profile.get("interests", ""))
         st.session_state.profile["pin"] = st.text_input("PIN Code", value=st.session_state.profile.get("pin", ""))
-        st.session_state.profile["language"] = st.selectbox("Language", ["English", "Hindi", "Hinglish", "Marathi", "Telugu", "Tamil"])
-        
-        submitted = st.form_submit_button("Save Profile")
-        if submitted:
-            st.success("Saved!")
+        st.session_state.profile["language"] = st.selectbox("Language", ["English", "Hindi", "Marathi", "Telugu", "Tamil"])
+        st.form_submit_button("Save Profile")
+    
+    st.divider()
+    # NEW: Toggle for Search
+    use_search = st.toggle("Enable Live Web Search", value=True)
+    
+    st.divider()
+    st.markdown("**💡 Try these commands:**")
+    st.markdown("- 'Show infographic for [career]'")
+    st.markdown("- 'Create roadmap for [career]'")
+    st.markdown("- 'Visualize [career] path'")
 
-# Display previous messages
+# Display history
 for message in st.session_state.messages:
     with st.chat_message(message["role"]):
         st.markdown(message["content"])
 
-# --- PART 4: HANDLE USER INPUT ---
-user_input = st.chat_input("Ex: How to become a Drone Pilot?")
-
-if user_input:
-    # 1. Display User Message
+# --- HANDLE INPUT ---
+if user_input := st.chat_input("Ex: How to become a Drone Pilot?"):
     st.chat_message("user").markdown(user_input)
     st.session_state.messages.append({"role": "user", "content": user_input})
 
-    # 2. Prepare Data
     profile = st.session_state.profile
     
-    # Get Local Data (Mock DB check)
-    local_info = get_local_data(user_input)
+    # Detect if this is a career question or general conversation
+    is_career = is_career_question(user_input)
     
-    # Build Prompts
-    sys_prompt = build_system_instruction(profile["language"], profile)
-    usr_prompt = build_user_prompt(user_input, local_info)
+    # Check web for live data (for both career and general questions)
+    web_results = None
+    if use_search:
+        with st.status("🌍 Searching the web for real-time data...", expanded=False) as status:
+            web_results = search_web(user_input, max_results=5)
+            if web_results:
+                st.write("✅ **Web search found relevant data:**")
+                st.write(web_results)
+                status.update(label="✅ Live data retrieved!", state="complete")
+            else:
+                status.update(label="⚠️ Could not find web data, using AI knowledge.", state="complete")
+    
+    if is_career:
+        # CAREER GUIDANCE PATH
+        local_info = get_local_data(user_input)
+        sys_prompt = build_system_instruction(profile["language"], profile)
+        usr_prompt = build_user_prompt(user_input, local_info, web_results)
+    else:
+        # GENERAL CONVERSATION PATH - BALANCE WEB AND AI KNOWLEDGE
+        if web_results:
+            # When web data IS available, use it and force specificity
+            sys_prompt = f"""You are PathFinder, a helpful assistant. Respond in {profile["language"]}.
 
-    # 3. Generate Response
-    with st.spinner("Analyzing path with DeepSeek-R1..."):
+CRITICAL: You have REAL web search results. Use them to answer with specific facts (temperatures, dates, numbers).
+Do NOT suggest visiting websites - extract and share the information directly from results."""
+            
+            usr_prompt = f"""Question: {user_input}
+
+WEB SEARCH RESULTS (use these):
+{web_results}
+
+Answer using specific facts from above. Do not suggest checking websites."""
+        else:
+            # When web data NOT available, be friendly using AI knowledge
+            sys_prompt = build_conversational_system_instruction(profile["language"])
+            usr_prompt = build_conversational_prompt(user_input)
+
+    with st.spinner("PathFinder is thinking..."):
         response_text = generate_with_retry(sys_prompt, usr_prompt)
 
-    # 4. Display AI Response
     with st.chat_message("assistant"):
         st.markdown(response_text)
+        
+        # Check if user wants visuals for career-related questions
+        wants_visuals = is_roadmap_request(user_input) or is_infographic_request(user_input)
+        
+        # Generate roadmap/flowchart if requested
+        if is_career and is_roadmap_request(user_input):
+            st.divider()
+            st.subheader("📊 Visual Career Roadmap")
+            local_info = get_local_data(user_input)
+            roadmap = generate_career_roadmap(user_input, local_info)
+            st.markdown(roadmap)
+            response_text += f"\n\n{roadmap}"
+        
+        # Generate infographic if requested (or if they want any visual and it's a career question)
+        if is_career and (is_infographic_request(user_input) or (wants_visuals and "roadmap" not in user_input.lower())):
+            st.divider()
+            st.subheader("📈 Career Infographics")
+            st.caption("Interactive charts - hover for details!")
+            local_info = get_local_data(user_input)
+            
+            try:
+                timeline_fig, salary_fig, skills_fig = generate_career_infographic(user_input, local_info)
+                
+                # Display charts in columns for better layout
+                col1, col2 = st.columns(2)
+                with col1:
+                    st.plotly_chart(timeline_fig, use_container_width=True)
+                    st.plotly_chart(skills_fig, use_container_width=True)
+                with col2:
+                    st.plotly_chart(salary_fig, use_container_width=True)
+                
+                response_text += "\n\n[Interactive infographics displayed above]"
+            except Exception as e:
+                st.error(f"Could not generate infographic: {e}")
     
     st.session_state.messages.append({"role": "assistant", "content": response_text})
